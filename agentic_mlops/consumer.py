@@ -2,8 +2,15 @@
 
 writes each event into DuckDB (the sole read-write connection - see
 storage.py), and periodically evaluates drift per known service on a
-background timer using a separate read-only connection (DuckDB permits one
-writer alongside concurrent readers to the same file).
+background timer.
+
+The drift-check thread shares the main connection via .cursor() rather than
+opening its own storage.connect(db_path, read_only=True) - DuckDB rejects a
+second top-level connection to the same file with different configuration,
+even from the same process (confirmed empirically: this raised
+duckdb.ConnectionException on every drift-check pass against a real running
+consumer). .cursor() gives a genuinely thread-safe handle sharing the same
+underlying connection instead.
 
 Pattern subscription means a new producing service needs no code change here
 to start being ingested - the same plug-and-play principle locked decision 5
@@ -63,51 +70,52 @@ def ingest_envelope(conn, value: dict) -> None:
     )
 
 
-def _run_drift_checks(db_path: str) -> None:
-    """Runs on a timer in a background thread, using its own read-only
+def _run_drift_checks(conn) -> None:
+    """One pass: check every known service, publish drift-detected events.
 
-    connection - never the ingest loop's read-write one.
+    `conn` must be a cursor sharing the main read-write connection (see
+    start_drift_check_thread) - never a fresh storage.connect() call.
     """
-    read_conn = storage.connect(db_path, read_only=True)
-    try:
-        now = datetime.now(timezone.utc)
-        for service in storage.distinct_services(read_conn):
-            result = drift.check_service_drift(read_conn, service=service, now=now)
-            if result.drifted:
-                events.publish_drift_detected(
-                    service=service,
-                    metric_name=result.metric_name,
-                    reference_value=result.reference_value,
-                    current_value=result.current_value,
-                    relative_delta_pct=result.relative_delta_pct,
-                    threshold_pct=result.threshold_pct,
-                    reference_window=(now - drift.REFERENCE_WINDOW - drift.CURRENT_WINDOW, now - drift.CURRENT_WINDOW),
-                    current_window=(now - drift.CURRENT_WINDOW, now),
-                    sample_size=result.sample_size,
-                )
-    finally:
-        read_conn.close()
+    now = datetime.now(timezone.utc)
+    for service in storage.distinct_services(conn):
+        result = drift.check_service_drift(conn, service=service, now=now)
+        if result.drifted:
+            events.publish_drift_detected(
+                service=service,
+                metric_name=result.metric_name,
+                reference_value=result.reference_value,
+                current_value=result.current_value,
+                relative_delta_pct=result.relative_delta_pct,
+                threshold_pct=result.threshold_pct,
+                reference_window=(now - drift.REFERENCE_WINDOW - drift.CURRENT_WINDOW, now - drift.CURRENT_WINDOW),
+                current_window=(now - drift.CURRENT_WINDOW, now),
+                sample_size=result.sample_size,
+            )
 
 
-def run_drift_check_loop(db_path: str, *, stop_event: threading.Event) -> None:
+def run_drift_check_loop(conn, *, stop_event: threading.Event) -> None:
     while not stop_event.is_set():
         try:
-            _run_drift_checks(db_path)
+            _run_drift_checks(conn)
         except Exception:
             logger.exception("drift check pass failed, will retry next interval")
         stop_event.wait(DRIFT_CHECK_INTERVAL_S)
 
 
-def start_drift_check_thread(db_path: str, stop_event: threading.Event) -> threading.Thread:
+def start_drift_check_thread(main_conn, stop_event: threading.Event) -> threading.Thread:
     """Extracted from run() so the exact Thread-construction call site is
 
     independently testable - a prior version passed stop_event positionally
     here (it's keyword-only on run_drift_check_loop), an immediate TypeError
     that silently killed the thread since threads don't propagate exceptions
     to the caller by default. Only a real Docker Compose run surfaced it.
+
+    Takes main_conn (not a db_path) specifically to derive a .cursor() -
+    see module docstring for why a fresh connection doesn't work here.
     """
+    cursor = main_conn.cursor()
     thread = threading.Thread(
-        target=run_drift_check_loop, args=(db_path,), kwargs={"stop_event": stop_event}, daemon=True,
+        target=run_drift_check_loop, args=(cursor,), kwargs={"stop_event": stop_event}, daemon=True,
     )
     thread.start()
     return thread
@@ -118,7 +126,7 @@ def run(db_path: str, bootstrap_servers: str) -> None:
     consumer = build_consumer(bootstrap_servers)
 
     stop_event = threading.Event()
-    drift_thread = start_drift_check_thread(db_path, stop_event)
+    drift_thread = start_drift_check_thread(conn, stop_event)
 
     try:
         for message in consumer:

@@ -2,8 +2,14 @@
 
 Exactly one process may hold a read-write connection to the DuckDB file at a
 time (DuckDB's own constraint) - the telemetry-ingest consumer is that sole
-writer. Anything else (e.g. an ad-hoc drift-comparison run as a separate
-process) must open its own connection with read_only=True.
+writer. A genuinely separate OS process (e.g. an ad-hoc external inspection
+tool) may open its own connection with read_only=True.
+
+Within the SAME process, DuckDB rejects a second top-level connection to the
+same file with a different configuration (confirmed empirically - not just a
+docs assumption): use the existing connection's own .cursor() method for a
+thread-safe handle instead of calling connect() again - see consumer.py's
+start_drift_check_thread for why this matters.
 """
 
 from __future__ import annotations
