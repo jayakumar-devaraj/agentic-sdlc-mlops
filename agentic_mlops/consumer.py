@@ -98,15 +98,27 @@ def run_drift_check_loop(db_path: str, *, stop_event: threading.Event) -> None:
         stop_event.wait(DRIFT_CHECK_INTERVAL_S)
 
 
+def start_drift_check_thread(db_path: str, stop_event: threading.Event) -> threading.Thread:
+    """Extracted from run() so the exact Thread-construction call site is
+
+    independently testable - a prior version passed stop_event positionally
+    here (it's keyword-only on run_drift_check_loop), an immediate TypeError
+    that silently killed the thread since threads don't propagate exceptions
+    to the caller by default. Only a real Docker Compose run surfaced it.
+    """
+    thread = threading.Thread(
+        target=run_drift_check_loop, args=(db_path,), kwargs={"stop_event": stop_event}, daemon=True,
+    )
+    thread.start()
+    return thread
+
+
 def run(db_path: str, bootstrap_servers: str) -> None:
     conn = storage.connect(db_path)
     consumer = build_consumer(bootstrap_servers)
 
     stop_event = threading.Event()
-    drift_thread = threading.Thread(
-        target=run_drift_check_loop, args=(db_path, stop_event), daemon=True,
-    )
-    drift_thread.start()
+    drift_thread = start_drift_check_thread(db_path, stop_event)
 
     try:
         for message in consumer:
