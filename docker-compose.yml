@@ -21,6 +21,7 @@ services:
     restart: unless-stopped
 
   mlops-consumer:
+    image: agentic-sdlc-mlops-consumer:latest
     build:
       context: .
       secrets:
