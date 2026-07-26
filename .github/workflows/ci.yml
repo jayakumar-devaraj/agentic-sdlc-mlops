@@ -1,0 +1,70 @@
+name: ci
+
+# Both jobs need read access to the private agentic-sdlc-eventbus repo (the
+# agentic-events dependency). Requires a repository secret named
+# EVENTBUS_READ_PAT: a fine-grained, read-only GitHub PAT scoped to
+# agentic-sdlc-eventbus - set it under this repo's Settings > Secrets and
+# variables > Actions before this workflow will pass.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure read access to the private agentic-events dependency
+        run: |
+          git config --global url."https://${{ secrets.EVENTBUS_READ_PAT }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests with coverage
+        run: pytest --cov=agentic_mlops --cov-report=term-missing
+
+  compose-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write local secret file for compose
+        run: |
+          mkdir -p secrets
+          printf '%s' "${{ secrets.EVENTBUS_READ_PAT }}" > secrets/github_pat.txt
+
+      - name: Build the consumer image and start mlflow
+        run: docker compose up -d --build mlflow
+
+      - name: Wait for mlflow healthy
+        run: |
+          for i in $(seq 1 30); do
+            status="$(docker inspect --format='{{.State.Health.Status}}' agentic-sdlc-mlops-mlflow || echo starting)"
+            echo "attempt $i: $status"
+            if [ "$status" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "mlflow never became healthy" >&2
+          docker compose logs
+          exit 1
+
+      - name: Build the mlops-consumer image (build-only, no live broker in CI)
+        run: docker compose build mlops-consumer
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
