@@ -77,25 +77,9 @@ construction runs in a background thread the caller joins with a 1-second bound,
 unreachable broker degrades drift-event publishing instead of blocking the drift-check timer
 indefinitely. Publish failures are logged and counted (`publish_failures`), never raised.
 
-## Bugs found via real Docker Compose integration testing
-
-None of these were caught by unit tests alone — each needed the real broker, real MLflow server,
-or real memory limits to surface. Kept here rather than only in commit messages since they
-directly explain design choices above.
-
-1. **Drift-check thread crashed silently on every container start.** `start_drift_check_thread`
-   constructed its `Thread` with `args=(db_path, stop_event)`, but `stop_event` is keyword-only on
-   `run_drift_check_loop` — an immediate `TypeError`. Threads don't propagate exceptions to the
-   caller by default, so the whole container looked healthy while the drift-check thread was dead
-   from the first second. Fixed, and the fix is covered by a regression test that captures the
-   otherwise-silent exception via `threading.excepthook`.
-2. **DuckDB same-process connection conflict** (see Architecture above) — the drift-check thread's
-   own `storage.connect(db_path, read_only=True)` call failed against the already-open main
-   connection. Fixed with `.cursor()`, verified in an isolated scratch script before touching the
-   real code.
-3. **MLflow 3.14.0 needs ~2 GiB just to start**, not the 768 MiB originally budgeted (a plausible
-   round number, not a measured one). Confirmed via `docker stats` at three memory ceilings (2 GiB,
-   3 GiB) before settling on `mem_limit: 3g` for real headroom above the ~2.02 GiB steady state.
+Three real bugs were found and fixed via live Docker Compose integration testing (not caught by
+unit tests alone) — see `docs/adr/0001`, `0002`, and `0003` for the full context/decision/
+consequences on each.
 
 ## Functional verification
 
