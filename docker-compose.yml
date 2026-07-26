@@ -1,0 +1,52 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.14.0
+    container_name: agentic-sdlc-mlops-mlflow
+    ports:
+      - "5000:5000"
+    command: >
+      mlflow server --backend-store-uri sqlite:///mlflow-data/mlflow.db
+      --default-artifact-root ./mlflow-artifacts --host 0.0.0.0 --port 5000
+    volumes:
+      - mlflow-data:/mlflow-data
+      - mlflow-artifacts:/mlflow-artifacts
+    working_dir: /mlflow-data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    mem_limit: 3g
+    restart: unless-stopped
+
+  mlops-consumer:
+    build:
+      context: .
+      secrets:
+        - github_pat
+    container_name: agentic-sdlc-mlops-consumer
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      # Repo 3's broker, reached from this repo's own separate compose project.
+      # Port 9093 (DOCKER_INTERNAL listener), not 9092 - see agentic-sdlc-eventbus's README.
+      KAFKA_BOOTSTRAP_SERVERS: host.docker.internal:9093
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      DUCKDB_PATH: /data/telemetry.duckdb
+    secrets:
+      - github_pat
+    volumes:
+      - duckdb-data:/data
+    mem_limit: 768m
+    restart: unless-stopped
+
+secrets:
+  github_pat:
+    file: ./secrets/github_pat.txt
+
+volumes:
+  mlflow-data:
+  mlflow-artifacts:
+  duckdb-data:

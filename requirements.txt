@@ -1,0 +1,8 @@
+evidently==0.7.21
+pandas==2.3.3
+duckdb==1.5.5
+mlflow==3.14.0
+kafka-python-ng==2.2.3
+agentic-events @ git+https://github.com/jayakumard10/agentic-sdlc-eventbus.git@v0.1.0
+pytest==8.3.4
+pytest-cov==7.1.0
