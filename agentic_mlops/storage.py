@@ -1,15 +1,15 @@
 """DuckDB single-writer access layer for request telemetry.
 
-Exactly one process may hold a read-write connection to the DuckDB file at a
-time (DuckDB's own constraint) - the telemetry-ingest consumer is that sole
-writer. A genuinely separate OS process (e.g. an ad-hoc external inspection
-tool) may open its own connection with read_only=True.
-
-Within the SAME process, DuckDB rejects a second top-level connection to the
-same file with a different configuration (confirmed empirically - not just a
-docs assumption): use the existing connection's own .cursor() method for a
-thread-safe handle instead of calling connect() again - see consumer.py's
-start_drift_check_thread for why this matters.
+Exactly one process may hold a connection to the DuckDB file at a time in
+this setup - the telemetry-ingest consumer is that sole holder. Confirmed
+empirically (not just a docs assumption) on two counts: (1) within the same
+process, a second top-level connection with different configuration is
+rejected - use the existing connection's own .cursor() method for a
+thread-safe handle instead, see consumer.py's start_drift_check_thread; (2) a
+genuinely separate OS process attempting read_only=True while the consumer
+holds the file also failed with a lock conflict in this environment, so
+external inspection tools must stop the consumer first, not assume
+concurrent read access works.
 """
 
 from __future__ import annotations
