@@ -93,6 +93,8 @@ traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
 | Drift-check thread runs without error using the real broker/DuckDB file | ran past a full `DRIFT_CHECK_INTERVAL_S` (60s) cycle, checked logs | PASS — no exceptions, after the two bugs above were fixed |
 | Docker image builds with the private `agentic-events` dependency | built with a real PAT via the BuildKit secret, `--no-cache` | PASS, and confirmed `/root/.gitconfig` is 0 bytes in the built image (credential doesn't leak) |
 | `mlflow` reaches `healthy` with the corrected `mem_limit` | brought up the stack fresh | PASS |
+| `mlops-consumer` can actually reach `mlflow` — log a run, read it back | real tracking call from inside the consumer container | PASS — after fixing a 403 the healthcheck could never have caught (ADR 0005) |
+| `mlflow` steady-state memory after disabling the unused job subsystem | `docker stats` at steady state under the new ceiling | PASS — 312 MiB against 1 GiB, down from 2.02 GiB against 3 GiB (ADR 0004) |
 
 Not run: a live end-to-end drift-detected publish. The reference window is trailing 7 days, which
 can't be populated by generating traffic in a short test session — that would need seeding
