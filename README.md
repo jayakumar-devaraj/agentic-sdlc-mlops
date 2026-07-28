@@ -77,9 +77,12 @@ construction runs in a background thread the caller joins with a 1-second bound,
 unreachable broker degrades drift-event publishing instead of blocking the drift-check timer
 indefinitely. Publish failures are logged and counted (`publish_failures`), never raised.
 
-Three real bugs were found and fixed via live Docker Compose integration testing (not caught by
-unit tests alone) — see `docs/adr/0001`, `0002`, and `0003` for the full context/decision/
-consequences on each.
+Five real bugs were found and fixed by running this against live infrastructure, none of them
+caught by unit tests alone — see `docs/adr/0001` through `0006` for the full context/decision/
+consequences on each. The most recent was a cross-repository one: the control plane documented and
+depended on `correlation_id` being derived from the drift condition, and this repo generated a
+random one, so an unresolved regression started a new governed change every check interval
+(`docs/adr/0006`).
 
 ## Functional verification
 
@@ -95,18 +98,24 @@ traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
 | `mlflow` reaches `healthy` with the corrected `mem_limit` | brought up the stack fresh | PASS |
 | `mlops-consumer` can actually reach `mlflow` — log a run, read it back | real tracking call from inside the consumer container | PASS — after fixing a 403 the healthcheck could never have caught (ADR 0005) |
 | `mlflow` steady-state memory after disabling the unused job subsystem | `docker stats` at steady state under the new ceiling | PASS — 312 MiB against 1 GiB, down from 2.02 GiB against 3 GiB (ADR 0004) |
+| Seeded telemetry drives a **live** drift-detected publish | backdated reference rows + current-window telemetry through the real broker | PASS — real container published `p95_latency_ms`, ref 40.0 → cur 60.0, +50.0% against a 20% threshold, `sample_size` 260 |
+| Two detections of one unresolved condition share a `correlation_id` | two consecutive 60s check cycles | PASS — after ADR 0006; previously each detection minted a fresh UUID |
+| The control plane consumes that event and acts on it | watched its logs | PASS — cloned against the event's `git_target`, and degraded to `clone_failed` cleanly when the PAT lacked scope |
 
-Not run: a live end-to-end drift-detected publish. The reference window is trailing 7 days, which
-can't be populated by generating traffic in a short test session — that would need seeding
-historical rows directly, a synthetic scenario rather than a real one. The drift-firing logic
-itself is verified separately, thoroughly, in `tests/test_drift.py` against known-drifted
-fixtures; the publish mechanism shares `url-shortener-api`'s exact reliability pattern, already
-proven delivering real messages end-to-end there.
+This was previously recorded as "not run", on the grounds that a trailing 7-day reference window
+cannot be filled by generating traffic during a test. That was a data problem rather than an
+architectural one: backdated rows fill the window exactly, and every line of logic downstream is
+the production one. `tests/test_drift_end_to_end.py` now drives the same path deterministically in
+CI, from telemetry envelopes through ingest, windowing, detection, and envelope construction,
+asserting the published event parses back through the shared `agentic-events` contract.
+
+Running it for real is what surfaced the `correlation_id` defect in ADR 0006 — a property the
+control plane documented and depended on, that this repo had never implemented.
 
 ## Unit test coverage report
 
 ```
-24 passed
+28 passed
 
 Name                             Stmts   Miss  Cover   Missing
 --------------------------------------------------------------

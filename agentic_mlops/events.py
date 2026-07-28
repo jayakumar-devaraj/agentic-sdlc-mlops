@@ -9,11 +9,12 @@ raised into the caller.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import socket
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from agentic_events import EventEnvelope, GitTarget, Producer
@@ -22,6 +23,19 @@ logger = logging.getLogger(__name__)
 
 TOPIC = "mlops.drift-detected.v1"
 SERVICE_NAME = "agentic-sdlc-mlops"
+
+# How long one drift *episode* lasts, for the purpose of identifying it.
+#
+# The control plane uses correlation_id as the run id and dedupes on it, so this decides
+# how often an unresolved regression starts a new governed change. Detection runs every
+# 60 seconds; without a window wider than that, a regression nobody has fixed yet spawns
+# a run a minute, each cloning a repository and parking at a human gate.
+#
+# An hour is a judgement about human latency rather than a measurement: a gate takes
+# minutes to hours to answer, so re-raising the same condition faster than that produces
+# work nobody can act on. Widen it if runs are still being duplicated; narrow it if a
+# genuinely new regression waits too long to be picked up.
+DRIFT_EPISODE_WINDOW = timedelta(hours=1)
 
 _PRODUCER_INIT_JOIN_TIMEOUT_S = 1.0
 
@@ -83,6 +97,29 @@ def _on_send_error(exc: BaseException) -> None:
     logger.warning("drift-detected publish failed: %s", exc)
 
 
+def episode_correlation_id(*, service: str, metric_name: str, at: datetime) -> str:
+    """Identify a drift episode, not an individual detection of one.
+
+    The control plane treats correlation_id as the run id and the LangGraph thread id,
+    and skips a trigger whose run its checkpointer already holds. That deduplication is
+    the whole reason this must be derived rather than random: two detections of the same
+    unresolved condition are the same episode and must not become two runs.
+
+    Derived from the service, the metric that breached, and which episode window the
+    detection falls in - so it is reproducible from the condition alone, by anyone,
+    without this process holding any state.
+
+    The window boundary is a real edge: detections either side of one get different ids
+    even seconds apart, so an unresolved condition can produce a second run at the turn
+    of an hour. That is bounded and visible, unlike the alternative of tracking episode
+    start times in memory, which would be lost on restart - exactly when the platform
+    most needs the id to still line up.
+    """
+    bucket = int(at.timestamp() // DRIFT_EPISODE_WINDOW.total_seconds())
+    digest = hashlib.sha256(f"{service}|{metric_name}|{bucket}".encode("utf-8")).hexdigest()
+    return f"drift-{service}-{metric_name}-{digest[:12]}"
+
+
 def build_envelope(
     *,
     service: str,
@@ -97,7 +134,11 @@ def build_envelope(
 ) -> EventEnvelope:
     return EventEnvelope(
         event_id=uuid4(),
-        correlation_id=str(uuid4()),
+        # event_id is per message; correlation_id is per episode. A redelivery and a
+        # re-detection are different things and only the first should look identical.
+        correlation_id=episode_correlation_id(
+            service=service, metric_name=metric_name, at=current_window[1]
+        ),
         service=SERVICE_NAME,
         event_type="drift-detected",
         timestamp=datetime.now(timezone.utc),
