@@ -121,15 +121,15 @@ control plane documented and depended on, that this repo had never implemented.
 
 Name                             Stmts   Miss  Cover   Missing
 --------------------------------------------------------------
-agentic_mlops\__init__.py            0      0   100%
-agentic_mlops\consumer.py           52     20    62%   44-52, 81-83, 100-101, 125-139
-agentic_mlops\drift.py              61      1    98%   59
-agentic_mlops\events.py             54     15    72%   38-54, 61, 69-77
-agentic_mlops\main.py               17     17     0%   3-29
-agentic_mlops\mlflow_client.py      14      0   100%
-agentic_mlops\storage.py            17      0   100%
+agentic_mlops/__init__.py            0      0   100%
+agentic_mlops/consumer.py           52     14    73%   107-108, 132-146
+agentic_mlops/drift.py              61      1    98%   59
+agentic_mlops/events.py             60     15    75%   52-68, 75, 83-91
+agentic_mlops/main.py               17     17     0%   3-29
+agentic_mlops/mlflow_client.py      14      0   100%
+agentic_mlops/storage.py            17      0   100%
 --------------------------------------------------------------
-TOTAL                              215     53    75%
+TOTAL                              221     47    79%
 ```
 
 The gaps are consistent with a documented pattern in this repo: `main.py`, `build_consumer`, and
