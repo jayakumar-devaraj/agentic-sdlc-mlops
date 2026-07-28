@@ -12,6 +12,46 @@ from datetime import datetime, timedelta, timezone
 from agentic_mlops import consumer, storage
 
 
+def test_consumer_reads_a_newly_discovered_topic_from_the_beginning(monkeypatch):
+    """Regression: pattern subscription silently dropped a new producer's telemetry.
+
+    `auto_offset_reset` was left unset, so kafka-python's default of `"latest"`
+    applied. A topic found by pattern has no committed offset for this group, so the
+    consumer started at the end of it - and everything already there was skipped, then
+    committed past. Telemetry published before discovery (up to a full
+    `metadata.max.age.ms` window, and all of it if the group is new) was gone with no
+    error and no lag.
+
+    Measured against a live broker: 300 events published to a topic before discovery
+    produced 0 rows; 50 published to the same topic once assigned produced 50. Same
+    consumer, same topic - the only variable was whether the partition was already
+    assigned.
+
+    This asserts the setting rather than the behaviour, because the behaviour needs a
+    broker and a race. That is a weaker test than it looks, and it is deliberate: the
+    defect *was* the missing setting, and the value it defaults to is not something
+    this repo should inherit silently. See docs/adr/0007.
+    """
+    captured: dict = {}
+
+    class _FakeKafkaConsumer:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def subscribe(self, **kwargs):
+            captured["subscribe"] = kwargs
+
+    monkeypatch.setattr(consumer, "KafkaConsumer", _FakeKafkaConsumer)
+
+    consumer.build_consumer("broker:19092")
+
+    assert captured["auto_offset_reset"] == "earliest", (
+        "must be explicit - the client default is 'latest', which skips everything "
+        "published to a topic before pattern subscription discovers it"
+    )
+    assert captured["subscribe"]["pattern"] == consumer.TELEMETRY_TOPIC_PATTERN
+
+
 def test_ingest_envelope_writes_expected_row():
     conn = storage.connect(":memory:")
     now = datetime.now(timezone.utc)

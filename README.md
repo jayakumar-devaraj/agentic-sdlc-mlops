@@ -77,8 +77,8 @@ construction runs in a background thread the caller joins with a 1-second bound,
 unreachable broker degrades drift-event publishing instead of blocking the drift-check timer
 indefinitely. Publish failures are logged and counted (`publish_failures`), never raised.
 
-Five real bugs were found and fixed by running this against live infrastructure, none of them
-caught by unit tests alone — see `docs/adr/0001` through `0006` for the full context/decision/
+Six real bugs were found and fixed by running this against live infrastructure, none of them
+caught by unit tests alone — see `docs/adr/0001` through `0007` for the full context/decision/
 consequences on each. The most recent was a cross-repository one: the control plane documented and
 depended on `correlation_id` being derived from the drift condition, and this repo generated a
 random one, so an unresolved regression started a new governed change every check interval
@@ -91,7 +91,7 @@ traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
 
 | Check | Method | Result |
 |---|---|---|
-| Pattern subscription picks up a topic that didn't exist at consumer startup | brought the consumer up before `url-shortener-api` existed, then started it | PASS — subscription updated to `['url-shortener.request-telemetry.v1']` within one `metadata.max.age.ms` cycle |
+| Pattern subscription picks up a topic that didn't exist at consumer startup | brought the consumer up before `url-shortener-api` existed, then started it | PASS — subscription updated to `['url-shortener.request-telemetry.v1']` within one `metadata.max.age.ms` cycle. Note this checked the *subscription*, not the data: everything published before discovery was still being skipped, which ADR 0007 covers |
 | Real telemetry events are ingested into DuckDB | queried the DuckDB file directly after generating traffic | PASS — 152 rows for `url-shortener-api` |
 | Drift-check thread runs without error using the real broker/DuckDB file | ran past a full `DRIFT_CHECK_INTERVAL_S` (60s) cycle, checked logs | PASS — no exceptions, after the two bugs above were fixed |
 | Docker image builds with the private `agentic-events` dependency | built with a real PAT via the BuildKit secret, `--no-cache` | PASS, and confirmed `/root/.gitconfig` is 0 bytes in the built image (credential doesn't leak) |
@@ -101,6 +101,8 @@ traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
 | Seeded telemetry drives a **live** drift-detected publish | backdated reference rows + current-window telemetry through the real broker | PASS — real container published `p95_latency_ms`, ref 40.0 → cur 60.0, +50.0% against a 20% threshold, `sample_size` 260 |
 | Two detections of one unresolved condition share a `correlation_id` | two consecutive 60s check cycles | PASS — after ADR 0006; previously each detection minted a fresh UUID |
 | The control plane consumes that event and acts on it | watched its logs | PASS — cloned against the event's `git_target`, and degraded to `clone_failed` cleanly when the PAT lacked scope |
+| Telemetry published **before** a topic is discovered is still ingested | 300 events to an undiscovered topic, then 50 to the same topic once assigned | Was 0 / 50 — pattern subscription skipped everything predating discovery, with zero lag and no errors. PASS after ADR 0007 |
+| Writes survive an unclean container stop | `docker kill` (exit 137), reopen, count | PASS — DuckDB was never the cause; ruled out before the real one was found |
 
 This was previously recorded as "not run", on the grounds that a trailing 7-day reference window
 cannot be filled by generating traffic during a test. That was a data problem rather than an
@@ -115,7 +117,7 @@ control plane documented and depended on, that this repo had never implemented.
 ## Unit test coverage report
 
 ```
-28 passed
+29 passed
 
 Name                             Stmts   Miss  Cover   Missing
 --------------------------------------------------------------

@@ -47,6 +47,13 @@ def build_consumer(bootstrap_servers: str) -> KafkaConsumer:
         value_deserializer=lambda v: json.loads(v.decode("utf-8")),
         metadata_max_age_ms=METADATA_MAX_AGE_MS,
         enable_auto_commit=True,
+        # Explicit, because the client default is "latest" and that quietly breaks
+        # pattern subscription. A topic discovered by pattern has no committed offset
+        # for this group, so "latest" starts it at the end and everything already on
+        # the topic is skipped - permanently, since the position is then committed
+        # past it. A new service's first telemetry is exactly the traffic that lands
+        # before discovery. See docs/adr/0007.
+        auto_offset_reset="earliest",
     )
     consumer.subscribe(pattern=TELEMETRY_TOPIC_PATTERN)
     return consumer
