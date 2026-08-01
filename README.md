@@ -116,6 +116,8 @@ control plane documented and depended on, that this repo had never implemented.
 
 ## Unit test coverage report
 
+CI enforces a floor of 78% (`--cov-fail-under=78`), so coverage can only ratchet upward.
+
 ```
 29 passed
 
