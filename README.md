@@ -8,7 +8,10 @@ model (see Drift semantics below).
 ## Tech stack
 
 - **Ingestion**: kafka-python-ng 2.2.3, pattern subscription (`*.request-telemetry.v{n}`)
-- **Storage**: DuckDB 1.5.5, single-writer
+- **Storage**: DuckDB 1.5.5, single-writer. A *derived* store, not a system of record — it holds
+  telemetry ingested from the event bus, so losing the file means replaying the topic rather than
+  losing data. That is why a managed warehouse is not on this repo's roadmap; the durability
+  guarantee it would buy is one Kafka already provides.
 - **Drift detection**: Evidently 0.7.21 (`Report`/`DataDriftPreset`, current API), pandas 2.3.3
   (pinned below evidently/mlflow's actual current dependency ceiling — pandas 3.0.5 looked like
   the obvious pin since it's the newest release, but a real `pip install` conflict proved it
