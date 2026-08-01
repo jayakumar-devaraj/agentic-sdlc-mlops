@@ -116,6 +116,8 @@ control plane documented and depended on, that this repo had never implemented.
 
 ## Unit test coverage report
 
+CI enforces a floor of 78% (`--cov-fail-under=78`), so coverage can only ratchet upward.
+
 ```
 29 passed
 
@@ -147,17 +149,12 @@ pip install -r requirements.txt
 pytest --cov=agentic_mlops --cov-report=term-missing
 ```
 
-`agentic-events` is a private-repo git dependency — resolves as long as your machine's git is
-already authenticated to GitHub.
+`agentic-events` is a git dependency hosted in the public `agentic-sdlc-eventbus` repo — it
+resolves over anonymous HTTPS, with no GitHub authentication needed.
 
 ## Running with Docker Compose
 
-One-time setup:
-
-```bash
-cp secrets/github_pat.txt.example secrets/github_pat.txt
-# edit secrets/github_pat.txt: a fine-grained, read-only PAT scoped to agentic-sdlc-eventbus
-```
+No setup step: this service holds no secrets, and `agentic-events` installs from a public repo.
 
 ```bash
 docker compose up -d --build
@@ -171,9 +168,8 @@ docker compose ps   # wait for mlflow healthy
 
 ## CI
 
-`.github/workflows/ci.yml` needs a repository secret **`EVENTBUS_READ_PAT`** (Settings → Secrets
-and variables → Actions) — same PAT used across this platform's other repos for the private
-`agentic-events` dependency. The `compose-smoke-test` job validates the Docker build and `mlflow`'s
+`.github/workflows/ci.yml` needs no repository secrets — `agentic-events` resolves over anonymous
+HTTPS from the public `agentic-sdlc-eventbus` repo. The `compose-smoke-test` job validates the Docker build and `mlflow`'s
 health, but does not run a live broker in CI — the full ingest → drift → publish pipeline is
 verified manually against a real `agentic-sdlc-eventbus` broker (see Functional verification
 above) rather than automated per-PR.

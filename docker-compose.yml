@@ -47,8 +47,6 @@ services:
     image: agentic-sdlc-mlops-consumer:latest
     build:
       context: .
-      secrets:
-        - github_pat
     container_name: agentic-sdlc-mlops-consumer
     depends_on:
       mlflow:
@@ -59,16 +57,10 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: host.docker.internal:9093
       MLFLOW_TRACKING_URI: http://mlflow:5000
       DUCKDB_PATH: /data/telemetry.duckdb
-    secrets:
-      - github_pat
     volumes:
       - duckdb-data:/data
     mem_limit: 768m
     restart: unless-stopped
-
-secrets:
-  github_pat:
-    file: ./secrets/github_pat.txt
 
 volumes:
   mlflow-data:

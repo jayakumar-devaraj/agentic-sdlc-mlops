@@ -1,10 +1,8 @@
 name: ci
 
-# Both jobs need read access to the private agentic-sdlc-eventbus repo (the
-# agentic-events dependency). Requires a repository secret named
-# EVENTBUS_READ_PAT: a fine-grained, read-only GitHub PAT scoped to
-# agentic-sdlc-eventbus - set it under this repo's Settings > Secrets and
-# variables > Actions before this workflow will pass.
+# No repository secrets required. The agentic-events dependency lives in
+# agentic-sdlc-eventbus, which is public, so it resolves over anonymous HTTPS -
+# a fork of this repo gets a green build with nothing to configure.
 
 on:
   push:
@@ -23,28 +21,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Configure read access to the private agentic-events dependency
-        env:
-          EVENTBUS_READ_PAT: ${{ secrets.EVENTBUS_READ_PAT }}
-        run: |
-          # Fail here, with a reason, rather than one step later with a git error
-          # that never mentions the secret. Interpolating an unset secret writes
-          # url."https://@github.com/" - a syntactically valid rewrite with an empty
-          # credential - so pip's clone falls through to an interactive password
-          # prompt and dies with "could not read Password" on a runner that has no
-          # TTY. Nothing in that message points at the cause. Every run of this
-          # workflow failed that way, unnoticed, until the secret was set.
-          if [ -z "$EVENTBUS_READ_PAT" ]; then
-            echo "::error::EVENTBUS_READ_PAT is not set on this repository. It is a fine-grained, read-only PAT scoped to agentic-sdlc-eventbus, which hosts the private agentic-events dependency. Set it under Settings > Secrets and variables > Actions, or run: gh secret set EVENTBUS_READ_PAT --repo <owner>/<repo>"
-            exit 1
-          fi
-          git config --global url."https://${EVENTBUS_READ_PAT}@github.com/".insteadOf "https://github.com/"
-
       - name: Install dependencies
         run: pip install -r requirements.txt
 
       - name: Run tests with coverage
-        run: pytest --cov=agentic_mlops --cov-report=term-missing
+        # Measured 79% (29 tests). The floor sits just under it so coverage can
+        # only ratchet up. It is lower than this platform's other services because
+        # main.py is an entrypoint that needs live infrastructure to mean anything
+        # and is covered by functional verification instead - see the README.
+        run: pytest --cov=agentic_mlops --cov-report=term-missing --cov-fail-under=78
 
   compose-smoke-test:
     runs-on: ubuntu-latest
@@ -52,22 +37,6 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
-
-      - name: Write local secret file for compose
-        env:
-          EVENTBUS_READ_PAT: ${{ secrets.EVENTBUS_READ_PAT }}
-        run: |
-          # Guarded for the same reason as the test job: an empty secret would write
-          # an empty PAT file and fail later inside the docker build, where the
-          # cause is even harder to see. This job normally cannot reach here with
-          # the secret unset, since it needs the test job - but a single-job re-run
-          # can, so it checks for itself.
-          if [ -z "$EVENTBUS_READ_PAT" ]; then
-            echo "::error::EVENTBUS_READ_PAT is not set on this repository - the docker build cannot install the private agentic-events dependency without it."
-            exit 1
-          fi
-          mkdir -p secrets
-          printf '%s' "$EVENTBUS_READ_PAT" > secrets/github_pat.txt
 
       - name: Build the consumer image and start mlflow
         run: docker compose up -d --build mlflow
