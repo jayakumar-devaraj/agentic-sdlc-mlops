@@ -52,7 +52,7 @@ services:
       mlflow:
         condition: service_healthy
     environment:
-      # Repo 3's broker, reached from this repo's own separate compose project.
+      # `agentic-sdlc-eventbus`'s broker, reached from this repo's own separate compose project.
       # Port 9093 (DOCKER_INTERNAL listener), not 9092 - see agentic-sdlc-eventbus's README.
       KAFKA_BOOTSTRAP_SERVERS: host.docker.internal:9093
       MLFLOW_TRACKING_URI: http://mlflow:5000

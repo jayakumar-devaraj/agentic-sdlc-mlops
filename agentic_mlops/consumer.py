@@ -13,8 +13,8 @@ consumer). .cursor() gives a genuinely thread-safe handle sharing the same
 underlying connection instead.
 
 Pattern subscription means a new producing service needs no code change here
-to start being ingested - the same plug-and-play principle locked decision 5
-requires of Repo 1's consumer, applied to this repo's own ingestion path.
+to start being ingested - the same plug-and-play principle
+the control plane's own trigger consumer uses, applied to this repo's ingestion path.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ TELEMETRY_TOPIC_PATTERN = r".*\.request-telemetry\.v[0-9]+"
 CONSUMER_GROUP = "mlops-telemetry-ingest"
 # Bounds discovery latency for a new producer's auto-created topic - same
 # tradeoff documented in agentic-sdlc-eventbus's README (default 300000ms is
-# unacceptable; tuned down here for the same reason Repo 1's consumer is).
+# unacceptable; tuned down here for the same reason `agentic-sdlc-control-plane`'s consumer is).
 METADATA_MAX_AGE_MS = 30_000
 DRIFT_CHECK_INTERVAL_S = 60
 

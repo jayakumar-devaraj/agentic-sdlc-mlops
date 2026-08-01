@@ -64,7 +64,7 @@ def evaluate(reference: pd.DataFrame, current: pd.DataFrame) -> DriftResult:
 
     Checks run in a fixed order and return on the first breach, matching the
     "metrics object" shape the platform's event contract expects (one metric
-    per drift event, not a bundle) - see the master plan doc's section 2.
+    per drift event, not a bundle), so each governed change addresses one regression.
     """
     sample_size = len(current)
     if len(reference) < MIN_SAMPLE_SIZE or sample_size < MIN_SAMPLE_SIZE:
