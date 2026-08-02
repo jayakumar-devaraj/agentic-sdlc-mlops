@@ -25,7 +25,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run tests with coverage
-        # Measured 79% (29 tests). The floor sits just under it so coverage can
+        # Measured 83% (37 tests). The floor sits just under it so coverage can
         # only ratchet up. It is lower than this platform's other services because
         # main.py is an entrypoint that needs live infrastructure to mean anything
         # and is covered by functional verification instead - see the README.
