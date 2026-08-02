@@ -57,8 +57,26 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: host.docker.internal:9093
       MLFLOW_TRACKING_URI: http://mlflow:5000
       DUCKDB_PATH: /data/telemetry.duckdb
+      # Written by the drift-check loop after every pass. This container reported
+      # healthy for its whole life with that thread dead - see docs/adr/0002 and
+      # docs/adr/0008.
+      HEARTBEAT_PATH: /var/run/agentic/drift.heartbeat
+      # Five drift-check intervals. One slow pass is ordinary; a thread that has
+      # gone never comes back, so there is nothing to gain from a tighter window.
+      HEARTBEAT_MAX_AGE_SECONDS: "300"
     volumes:
       - duckdb-data:/data
+    healthcheck:
+      # Asks the drift loop whether it is still running, rather than asking the OS
+      # whether the process exists. The process stayed up through ADR 0002's defect;
+      # that is exactly the case a process check calls healthy.
+      test: ["CMD-SHELL", "python -m agentic_mlops.heartbeat || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The first pass runs immediately at thread start, but the DuckDB connection
+      # and Kafka consumer are built before it.
+      start_period: 60s
     mem_limit: 768m
     restart: unless-stopped
 
