@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 
 from kafka import KafkaConsumer
 
-from agentic_mlops import drift, events, storage
+from agentic_mlops import drift, events, heartbeat, storage
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +106,11 @@ def run_drift_check_loop(conn, *, stop_event: threading.Event) -> None:
             _run_drift_checks(conn)
         except Exception:
             logger.exception("drift check pass failed, will retry next interval")
+        # After the pass, including a failed one: the loop being alive and the pass
+        # succeeding are different claims, and this file only makes the first. A pass
+        # that raises is already logged above; a loop that has gone leaves no trace
+        # at all, which is the condition ADR 0002 was invisible behind.
+        heartbeat.touch()
         stop_event.wait(DRIFT_CHECK_INTERVAL_S)
 
 

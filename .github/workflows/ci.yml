@@ -29,7 +29,7 @@ jobs:
         # only ratchet up. It is lower than this platform's other services because
         # main.py is an entrypoint that needs live infrastructure to mean anything
         # and is covered by functional verification instead - see the README.
-        run: pytest --cov=agentic_mlops --cov-report=term-missing --cov-fail-under=78
+        run: pytest --cov=agentic_mlops --cov-report=term-missing --cov-fail-under=82
 
       - name: Assert every mermaid diagram parses
         # "The diagrams render on GitHub" has broken three times, and every time the

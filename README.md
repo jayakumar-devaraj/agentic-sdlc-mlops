@@ -119,22 +119,23 @@ control plane documented and depended on, that this repo had never implemented.
 
 ## Unit test coverage report
 
-CI enforces a floor of 78% (`--cov-fail-under=78`), so coverage can only ratchet upward.
+CI enforces a floor of 82% (`--cov-fail-under=82`), so coverage can only ratchet upward.
 
 ```
-29 passed
+37 passed
 
 Name                             Stmts   Miss  Cover   Missing
 --------------------------------------------------------------
 agentic_mlops/__init__.py            0      0   100%
-agentic_mlops/consumer.py           52     14    73%   107-108, 132-146
+agentic_mlops/consumer.py           53     12    77%   137-151
 agentic_mlops/drift.py              61      1    98%   59
 agentic_mlops/events.py             60     15    75%   52-68, 75, 83-91
+agentic_mlops/heartbeat.py          46      1    98%   98
 agentic_mlops/main.py               17     17     0%   3-29
 agentic_mlops/mlflow_client.py      14      0   100%
 agentic_mlops/storage.py            17      0   100%
 --------------------------------------------------------------
-TOTAL                              221     47    79%
+TOTAL                              268     46    83%
 ```
 
 The gaps are consistent with a documented pattern in this repo: `main.py`, `build_consumer`, and
