@@ -8,5 +8,5 @@ agentic-events @ git+https://github.com/jayakumar-devaraj/agentic-sdlc-eventbus.
 # privilege-escalation and denial-of-service via the predictable /tmp/pytest-of-{user}
 # directory on UNIX. Test-only and never shipped in the image, but it is a real finding
 # and the fix costs nothing - the suite passes unchanged on 9.0.3.
-pytest==9.0.3
+pytest==9.1.1
 pytest-cov==7.1.0
