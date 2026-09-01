@@ -4,5 +4,13 @@ duckdb==1.5.5
 mlflow==3.14.0
 kafka-python-ng==2.2.3
 agentic-events @ git+https://github.com/jayakumard10/agentic-sdlc-eventbus.git@v0.1.0
-pytest==8.3.4
+# Transitive via mlflow, pinned directly because 48.0.1 - the version mlflow's own
+# floor resolves to - carries PYSEC-2026-3552/3553/3554. Nothing here calls cryptography;
+# it is pinned to keep the resolver off a vulnerable version, not for its API.
+cryptography==50.0.1
+# 9.0.3, not 8.3.4: pytest through 9.0.2 carries PYSEC-2026-1845, a local
+# privilege-escalation and denial-of-service via the predictable /tmp/pytest-of-{user}
+# directory on UNIX. Test-only and never shipped in the image, but it is a real finding
+# and the fix costs nothing - the suite passes unchanged on 9.0.3.
+pytest==9.0.3
 pytest-cov==7.1.0
