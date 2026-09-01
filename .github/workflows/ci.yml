@@ -1,10 +1,13 @@
 name: ci
 
-# The agentic-events dependency lives in agentic-sdlc-eventbus, which is NOT anonymously
-# readable as of 2026-09-01 (measured: git ls-remote with no credentials returns 401, while
-# the same command against a known-public repository succeeds). Both jobs below install
-# requirements.txt, so both fail at that step until the dependency is reachable again.
-# This workflow still declares no secrets - adding one would be a deliberate change.
+# No repository secrets required. The agentic-events dependency lives in the public
+# agentic-sdlc-eventbus repository and resolves over anonymous HTTPS, so a fork gets a
+# green build with nothing to configure.
+#
+# Verified rather than assumed: that repository was private on 2026-09-01 and both jobs
+# below failed at `pip install` with `could not read Username`. It is public again and a
+# credential-free clone succeeds. If these jobs fail at that step, check its visibility
+# first - the dependency is the only thing here that can change without a commit.
 
 # WHY THERE IS NO `push: branches: [main]` TRIGGER.
 #

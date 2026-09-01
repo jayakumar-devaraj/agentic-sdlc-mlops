@@ -36,27 +36,27 @@ real traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
 Running this for real is what surfaced the `correlation_id` defect in ADR 0006 — a property
 the control plane documented and depended on, that this repo had never implemented.
 
-## Standing caveat — the image build row is stale
+## Standing note — the image build row was verified under a scheme since removed
 
-The build row above was verified when `agentic-events` was fetched with a PAT through a
-BuildKit secret. That mechanism was removed on the basis that
-`agentic-sdlc-eventbus` had become public.
+That row was verified when `agentic-events` was fetched with a PAT through a BuildKit
+secret. That mechanism has been removed: the dependency now resolves over anonymous HTTPS
+from the public `agentic-sdlc-eventbus`.
 
-Measured 2026-09-01, that is no longer true:
+This is worth writing down because the premise moved twice in one day. On 2026-09-01 that
+repository was private, and both CI jobs failed at `pip install`:
 
 ```
-$ GIT_CONFIG_GLOBAL=/dev/null git ls-remote \
-    https://github.com/jayakumard10/agentic-sdlc-eventbus.git
-  <= Recv header: www-authenticate: Basic realm="GitHub"      # 401
-$ GIT_CONFIG_GLOBAL=/dev/null git ls-remote \
-    https://github.com/octocat/Hello-World.git                # control
-  7fd1a60b01f91b314f59955a4e4d4e80d8edf11d  HEAD              # exit 0
+Cloning https://github.com/.../agentic-sdlc-eventbus.git (to revision v0.1.0)
+fatal: could not read Username for 'https://github.com': No such device or address
 ```
 
-The control confirms the check itself is sound. So `pip install -r requirements.txt`
-cannot currently resolve `agentic-events` without credentials, and both the image build
-and CI fail at that step until either `agentic-sdlc-eventbus` is public again or this
-repository stops fetching it anonymously. **Re-run the build row once that is settled.**
+It was made public again the same day, and a credential-free `git ls-remote` returns tag
+`v0.1.0` at `1b272ee8` — the same commit CI resolved before the outage.
+
+The row itself no longer needs re-running by hand: `compose-smoke-test` builds the image on
+every pull request with no credentials available to it, so an anonymous build is now proved
+per-PR rather than by a manual check. **What is not automated is the visibility itself** —
+nothing in this repository can detect that dependency going private except by failing.
 
 ## Not covered here
 

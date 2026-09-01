@@ -80,11 +80,6 @@ unit tests alone — [ADRs 0001 through 0008](docs/adr/) record each one.
 
 ## Quickstart
 
-> **Known blocker.** `agentic-events` is fetched from `agentic-sdlc-eventbus`, which is
-> **not currently readable anonymously** (measured 2026-09-01 — see
-> [the verification report](tests/evaluation/REPORT.md)). Until that is resolved, both steps
-> below need GitHub credentials that can read that repository, and CI cannot pass.
-
 ```bash
 docker compose up -d --build
 docker compose ps   # wait for mlflow healthy

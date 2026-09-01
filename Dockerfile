@@ -9,14 +9,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-# agentic-events is fetched from agentic-sdlc-eventbus. This build previously mounted a
-# PAT as a BuildKit secret; that was removed on the basis that the repository had become
-# public. Measured 2026-09-01 it is NOT anonymously readable - git ls-remote with no
-# credentials gets `www-authenticate: Basic realm="GitHub"`, while the same command
-# against a known-public repository succeeds, so the check is sound and the repository
-# is private. This build therefore fails at the step below until that repository is
-# public again or a credential is reintroduced here. Nothing in this file is sensitive
-# today; restoring the secret mount would be a deliberate change, not a silent one.
+# agentic-events resolves over anonymous HTTPS from the public agentic-sdlc-eventbus
+# repository, so this build needs no credential and no BuildKit secret mount.
+#
+# That premise has moved once already: the repository was private on 2026-09-01 and this
+# step failed with `could not read Username`. Verified public again the same day - a
+# credential-free `git ls-remote` returns tag v0.1.0 at 1b272ee8. So if this step ever
+# starts failing on the clone, check that repository's visibility before anything here.
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
