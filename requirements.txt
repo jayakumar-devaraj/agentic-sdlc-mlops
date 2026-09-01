@@ -1,5 +1,5 @@
 evidently==0.7.21
-pandas==2.3.3
+pandas==3.0.5
 duckdb==1.5.5
 mlflow==3.14.0
 kafka-python-ng==2.2.3
