@@ -3,23 +3,17 @@
 Operational-metrics drift detection for the `agentic-sdlc-*` platform. Ingests request
 telemetry from any producing service, compares a reference window against a current window,
 and publishes a `drift-detected` event when one crosses its threshold — Phase 1 only, no ML
-model (see Drift semantics below).
+model.
 
 ## Tech stack
 
 - **Ingestion**: kafka-python-ng 2.2.3, pattern subscription (`*.request-telemetry.v{n}`)
-- **Storage**: DuckDB 1.5.5, single-writer. A *derived* store, not a system of record — it holds
-  telemetry ingested from the event bus, so losing the file means replaying the topic rather than
-  losing data. That is why a managed warehouse is not on this repo's roadmap; the durability
-  guarantee it would buy is one Kafka already provides.
-- **Drift detection**: Evidently 0.7.21 (`Report`/`DataDriftPreset`, current API), pandas 2.3.3
-  (pinned below evidently/mlflow's actual current dependency ceiling — pandas 3.0.5 looked like
-  the obvious pin since it's the newest release, but a real `pip install` conflict proved it
-  incompatible; verify pins are mutually compatible, not just individually current)
+- **Storage**: DuckDB 1.5.5, single-writer
+- **Drift detection**: Evidently 0.7.21 (`Report`/`DataDriftPreset`), pandas 2.3.3
 - **Experiment tracking**: MLflow 3.14.0
-- **Events**: `agentic-events` (shared envelope contract)
-- **Testing**: pytest 8.3.4, pytest-cov 7.1.0
-- **Infra**: Docker Compose, Docker BuildKit secrets, GitHub Actions CI
+- **Events**: `agentic-events` (shared envelope contract), pinned to `v0.1.0`
+- **Testing**: pytest 9.0.3, pytest-cov 7.1.0, pip-audit 2.10.1
+- **Infra**: Docker Compose, GitHub Actions CI
 
 ## Architecture
 
@@ -35,18 +29,21 @@ flowchart TD
     EVENTS -- "mlops.drift-detected.v1<br/>key = service" --> EB
 ```
 
-The ingest loop and the drift-check timer run in the same process. They do **not** use two
-independent `duckdb.connect()` calls — DuckDB rejects a second top-level connection to the same
-file with a different configuration, even from the same process (confirmed by running the real
-container: every drift-check pass raised `duckdb.ConnectionException` under the naive approach).
-The drift-check thread instead gets a thread-safe handle via the main connection's own
-`.cursor()` method, which shares the same underlying connection. See `consumer.py`'s
-`start_drift_check_thread` and the bugs section below.
+The ingest loop and the drift-check timer run in the same process and share one DuckDB
+connection: the drift-check thread gets a thread-safe handle from the main connection's own
+`.cursor()` method rather than opening a second `duckdb.connect()`. See `consumer.py`'s
+`start_drift_check_thread`, and [ADR 0001](docs/adr/0001-duckdb-cursor-for-thread-safe-access.md)
+for why the obvious alternative does not work.
 
-## Drift semantics (Phase 1)
+**Storage is derived, not a system of record.** DuckDB holds telemetry ingested from the
+event bus, so losing the file means replaying the topic rather than losing data. That is why
+a managed warehouse is not on this repo's roadmap — the durability guarantee it would buy is
+one Kafka already provides.
+
+### Drift semantics (Phase 1)
 
 Reference window: trailing 7 days. Current window: trailing 1 hour. Minimum sample size: 200
-requests per window — below that, the comparison is skipped as statistically unreliable, not
+requests per window — below that the comparison is skipped as statistically unreliable, not
 falsely triggered either way. Four checks run in a fixed order, returning on the first breach
 (one metric per drift event, matching the platform's event contract):
 
@@ -57,69 +54,79 @@ falsely triggered either way. Four checks run in a fixed order, returning on the
 | 3 | rate-limit-rejection rate | delta > 5 percentage points | direct rate comparison |
 | 4 | status-code distribution | PSI > 0.2 | Evidently `ValueDrift(method="psi")` |
 
-The first three are plain arithmetic on aggregated values, not distributional tests, so they're
-computed directly rather than routed through Evidently — Evidently is used specifically where a
-real statistical comparison is warranted (categorical distribution drift).
+The first three are plain arithmetic on aggregated values, not distributional tests, so they
+are computed directly rather than routed through Evidently; Evidently is used where a real
+statistical comparison is warranted (categorical distribution drift).
 
-No ML model exists in this repo or is planned for Phase 1 — the `mlops` name doesn't license one;
-see the platform's locked drift-semantics decision. A future model (real feature/prediction drift)
-is a Phase 2 concern, not built here.
+No ML model exists in this repo or is planned for Phase 1 — the `mlops` name does not license
+one. A future model (real feature/prediction drift) is a Phase 2 concern.
 
-## MLflow experiment namespacing
+### MLflow experiment namespacing
 
-One MLflow experiment per producing service name, created on first sight (`mlflow_client.py`).
-Concurrent create-if-absent race: two calls seeing "not found" simultaneously both attempt
-`create_experiment`; the loser catches MLflow's uniqueness-constraint exception and re-fetches by
-name rather than failing — no distributed lock needed, since the underlying sqlite-backed MLflow
-instance serializes writes itself.
+One MLflow experiment per producing service name, created on first sight
+(`mlflow_client.py`). On a concurrent create-if-absent race, the loser catches MLflow's
+uniqueness-constraint exception and re-fetches by name rather than failing — no distributed
+lock needed, since the sqlite-backed MLflow instance serialises writes itself.
 
-## Kafka reliability
+### Kafka reliability
 
-`events.py`'s publish path mirrors `url-shortener-api`'s `telemetry.py` exactly: `KafkaProducer`
+`events.py`'s publish path mirrors `url-shortener-api`'s `telemetry.py`: `KafkaProducer`
 construction runs in a background thread the caller joins with a 1-second bound, so an
 unreachable broker degrades drift-event publishing instead of blocking the drift-check timer
 indefinitely. Publish failures are logged and counted (`publish_failures`), never raised.
 
-Six real bugs were found and fixed by running this against live infrastructure, none of them
-caught by unit tests alone — see `docs/adr/0001` through `0007` for the full context/decision/
-consequences on each. The most recent was a cross-repository one: the control plane documented and
-depended on `correlation_id` being derived from the drift condition, and this repo generated a
-random one, so an unresolved regression started a new governed change every check interval
-(`docs/adr/0006`).
+Six real bugs were found by running this against live infrastructure, none of them caught by
+unit tests alone — [ADRs 0001 through 0008](docs/adr/) record each one.
 
-## Functional verification
+## Quickstart
 
-Ran the full stack — `agentic-sdlc-eventbus`'s real broker, `url-shortener-api` producing real
-traffic, this repo's `mlflow` + `mlops-consumer` — and confirmed:
+> **Known blocker.** `agentic-events` is fetched from `agentic-sdlc-eventbus`, which is
+> **not currently readable anonymously** (measured 2026-09-01 — see
+> [the verification report](tests/evaluation/REPORT.md)). Until that is resolved, both steps
+> below need GitHub credentials that can read that repository, and CI cannot pass.
 
-| Check | Method | Result |
+```bash
+docker compose up -d --build
+docker compose ps   # wait for mlflow healthy
+```
+
+`KAFKA_BOOTSTRAP_SERVERS` defaults to `host.docker.internal:9093` — bring up
+`agentic-sdlc-eventbus`'s compose stack first for the consumer to have anything to read.
+`mlops-consumer` has no HTTP surface (it is a Kafka consumer, not a server), so there is no
+`curl`-able health check for it; it reports liveness through
+`python -m agentic_mlops.heartbeat`, which asks the drift loop whether it is still running
+rather than asking the OS whether the process exists
+([ADR 0008](docs/adr/0008-the-drift-loop-reports-its-own-liveness.md)).
+
+## Local development
+
+```bash
+python -m venv .venv && source .venv/Scripts/activate   # or .venv/bin/activate on Linux/WSL
+pip install -r requirements.txt
+pytest
+```
+
+## Testing
+
+Tests are split into three tiers, and the tier marker is derived from the directory by
+`tests/conftest.py` rather than written per file — a test outside a tier directory is a
+collection error, not a test that silently never runs.
+
+| Tier | Holds | Run |
 |---|---|---|
-| Pattern subscription picks up a topic that didn't exist at consumer startup | brought the consumer up before `url-shortener-api` existed, then started it | PASS — subscription updated to `['url-shortener.request-telemetry.v1']` within one `metadata.max.age.ms` cycle. Note this checked the *subscription*, not the data: everything published before discovery was still being skipped, which ADR 0007 covers |
-| Real telemetry events are ingested into DuckDB | queried the DuckDB file directly after generating traffic | PASS — 152 rows for `url-shortener-api` |
-| Drift-check thread runs without error using the real broker/DuckDB file | ran past a full `DRIFT_CHECK_INTERVAL_S` (60s) cycle, checked logs | PASS — no exceptions, after the two bugs above were fixed |
-| Docker image builds with the private `agentic-events` dependency | built with a real PAT via the BuildKit secret, `--no-cache` | PASS, and confirmed `/root/.gitconfig` is 0 bytes in the built image (credential doesn't leak) |
-| `mlflow` reaches `healthy` with the corrected `mem_limit` | brought up the stack fresh | PASS |
-| `mlops-consumer` can actually reach `mlflow` — log a run, read it back | real tracking call from inside the consumer container | PASS — after fixing a 403 the healthcheck could never have caught (ADR 0005) |
-| `mlflow` steady-state memory after disabling the unused job subsystem | `docker stats` at steady state under the new ceiling | PASS — 312 MiB against 1 GiB, down from 2.02 GiB against 3 GiB (ADR 0004) |
-| Seeded telemetry drives a **live** drift-detected publish | backdated reference rows + current-window telemetry through the real broker | PASS — real container published `p95_latency_ms`, ref 40.0 → cur 60.0, +50.0% against a 20% threshold, `sample_size` 260 |
-| Two detections of one unresolved condition share a `correlation_id` | two consecutive 60s check cycles | PASS — after ADR 0006; previously each detection minted a fresh UUID |
-| The control plane consumes that event and acts on it | watched its logs | PASS — cloned against the event's `git_target`, and degraded to `clone_failed` cleanly when the PAT lacked scope |
-| Telemetry published **before** a topic is discovered is still ingested | 300 events to an undiscovered topic, then 50 to the same topic once assigned | Was 0 / 50 — pattern subscription skipped everything predating discovery, with zero lag and no errors. PASS after ADR 0007 |
-| Writes survive an unclean container stop | `docker kill` (exit 137), reopen, count | PASS — DuckDB was never the cause; ruled out before the real one was found |
+| `tests/unit/` | No I/O beyond an in-memory DuckDB or `tmp_path` | `pytest -m unit` |
+| `tests/contract/` | Whether a change here would break a consumer of `mlops.drift-detected.v1` | `pytest -m contract` |
+| `tests/evaluation/` | The seam, driven from the real calling position | `pytest -m evaluation` |
 
-This was previously recorded as "not run", on the grounds that a trailing 7-day reference window
-cannot be filled by generating traffic during a test. That was a data problem rather than an
-architectural one: backdated rows fill the window exactly, and every line of logic downstream is
-the production one. `tests/test_drift_end_to_end.py` now drives the same path deterministically in
-CI, from telemetry envelopes through ingest, windowing, detection, and envelope construction,
-asserting the published event parses back through the shared `agentic-events` contract.
+There is no `integration/` tier: no test here needs a live dependency. The live-broker checks
+are manual, and are recorded in [`tests/evaluation/REPORT.md`](tests/evaluation/REPORT.md)
+together with what they proved.
 
-Running it for real is what surfaced the `correlation_id` defect in ADR 0006 — a property the
-control plane documented and depended on, that this repo had never implemented.
+```bash
+pytest --cov=agentic_mlops --cov-report=term-missing
+```
 
-## Unit test coverage report
-
-CI enforces a floor of 82% (`--cov-fail-under=82`), so coverage can only ratchet upward.
+CI enforces a floor of 82%, so coverage can only ratchet upward.
 
 ```
 37 passed
@@ -138,42 +145,26 @@ agentic_mlops/storage.py            17      0   100%
 TOTAL                              268     46    83%
 ```
 
-The gaps are consistent with a documented pattern in this repo: `main.py`, `build_consumer`, and
-the real `KafkaProducer`/`KafkaConsumer` construction paths need a live broker to exercise
-meaningfully and are covered by the functional verification above instead of unit tests. The one
-gap in `drift.py` (line 59) is a defensive fallback — Evidently not returning a `ValueDrift` metric
-for a column explicitly requested — genuinely hard to hit without contorting a test to force a
-malformed Evidently result.
+The gaps are consistent: `main.py`, `build_consumer`, and the real
+`KafkaProducer`/`KafkaConsumer` construction paths need a live broker to exercise
+meaningfully and are covered by the manual verification instead. The one gap in `drift.py`
+(line 59) is a defensive fallback for Evidently not returning a `ValueDrift` metric for a
+column explicitly requested.
 
-## Local development
+## Deployment / CI
 
-```bash
-python -m venv .venv && source .venv/Scripts/activate   # or .venv/bin/activate on Linux/WSL
-pip install -r requirements.txt
-pytest --cov=agentic_mlops --cov-report=term-missing
-```
+Two workflows, both `pull_request`-triggered with no `push: main` — GitHub runs pull-request
+checks against the merge result, so re-testing that same tree on merge pays twice for one
+answer.
 
-`agentic-events` is a git dependency hosted in the public `agentic-sdlc-eventbus` repo — it
-resolves over anonymous HTTPS, with no GitHub authentication needed.
+| Workflow | Jobs | What it proves |
+|---|---|---|
+| `ci.yml` | `test`, `compose-smoke-test` | Suite green above the coverage floor, every mermaid diagram parses, the image builds and `mlflow` reaches healthy |
+| `security.yml` | `audit` | `pip-audit` over the resolved dependency tree, per pull request and weekly |
 
-## Running with Docker Compose
+`compose-smoke-test` runs no broker, so the full ingest → drift → publish path is not
+exercised in CI.
 
-No setup step: this service holds no secrets, and `agentic-events` installs from a public repo.
-
-```bash
-docker compose up -d --build
-docker compose ps   # wait for mlflow healthy
-```
-
-`KAFKA_BOOTSTRAP_SERVERS` defaults to `host.docker.internal:9093` — bring up
-`agentic-sdlc-eventbus`'s compose stack first for the consumer to have anything to read.
-`mlops-consumer` has no HTTP surface (it's a Kafka consumer, not a server), so there's no
-`curl`-able health check for it — its own logs are the signal.
-
-## CI
-
-`.github/workflows/ci.yml` needs no repository secrets — `agentic-events` resolves over anonymous
-HTTPS from the public `agentic-sdlc-eventbus` repo. The `compose-smoke-test` job validates the Docker build and `mlflow`'s
-health, but does not run a live broker in CI — the full ingest → drift → publish pipeline is
-verified manually against a real `agentic-sdlc-eventbus` broker (see Functional verification
-above) rather than automated per-PR.
+`security.yml` ignores three mlflow 3.14.0 advisories by explicit ID. That is accepted risk
+with a written exit condition, not noise — the reasoning and the conditions for removing them
+are in the workflow next to the ignores.

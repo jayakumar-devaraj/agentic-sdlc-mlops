@@ -10,7 +10,7 @@ this repository's rules rather than its own defaults.
 | [`.claude/agents/development.md`](.claude/agents/development.md) | Changes to `agentic_mlops`. Carries the thread, DuckDB and consumer-positioning rules |
 | [`.claude/agents/qa.md`](.claude/agents/qa.md) | Tests, coverage, and functional verification against a live broker and MLflow |
 
-Five of this repo's seven ADRs record defects found by running the real container while the unit
+Five of this repo's eight ADRs record defects found by running the real container while the unit
 suite was green. The agents encode the rules those defects produced.
 
 ## Provenance — read this before trusting the rest
