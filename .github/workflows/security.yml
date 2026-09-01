@@ -1,0 +1,59 @@
+name: security
+
+# Not path-filtered, deliberately. A path-filtered workflow reports nothing on a pull
+# request outside its paths, so requiring its check would block those pull requests
+# forever - and the whole point of this one is that it must be able to fail on a tree
+# nobody edited.
+#
+# The weekly schedule is why this exists as its own workflow rather than a step in ci.yml:
+# a dependency becomes vulnerable when an advisory is published, not when someone pushes.
+# Four runs a month against a private repository's metered minutes is the cheapest useful
+# form of that.
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Audit the resolved dependency tree
+        # The environment, not requirements.txt: cryptography reached this repository
+        # through mlflow, and a scan of the direct pins alone would not have seen it.
+        #
+        # THE THREE IGNORES BELOW ARE ACCEPTED RISK, NOT NOISE. All three are mlflow
+        # 3.14.0. Two are fixed in 3.15.0; CVE-2026-71211 has no fix version published.
+        # They are not suppressed because they are unimportant - they are suppressed
+        # because docker-compose.yml pins the mlflow *server image* to v3.14.0 and ADRs
+        # 0003, 0004 and 0005 record memory, job-subsystem and allowed-hosts behaviour
+        # measured against exactly that version. Bumping the client without the server,
+        # or either without re-measuring, would trade a known risk for an unknown one.
+        #
+        # Delete these three lines as part of the change that bumps mlflow and re-runs
+        # those measurements. Anything NOT on this list fails the build, which is the
+        # point: the list is the exception, not the policy.
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit --progress-spinner off \
+            --ignore-vuln PYSEC-2026-3687 \
+            --ignore-vuln CVE-2026-71211 \
+            --ignore-vuln GHSA-gqvg-gmmx-x4hm
