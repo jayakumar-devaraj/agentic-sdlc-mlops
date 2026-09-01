@@ -129,7 +129,7 @@ pytest --cov=agentic_mlops --cov-report=term-missing
 CI enforces a floor of 82%, so coverage can only ratchet upward.
 
 ```
-37 passed
+62 passed   # unit 29, contract 29, evaluation 4
 
 Name                             Stmts   Miss  Cover   Missing
 --------------------------------------------------------------
