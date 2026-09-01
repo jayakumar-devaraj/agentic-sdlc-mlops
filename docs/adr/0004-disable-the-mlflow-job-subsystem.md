@@ -60,3 +60,27 @@ The general point is a refinement of ADR 0003 rather than a correction of it. Me
 service uses is necessary but not sufficient; the follow-up question is what it is using it *for*,
 and whether this deployment needs that. A measured 2 GiB was a true number attached to a feature
 nobody had asked for.
+
+## Re-verified on mlflow 3.15.2 (2026-09-01)
+
+This ADR turns on a single environment variable, so the whole decision rests on that variable
+still existing and still meaning the same thing in a newer MLflow. Checked directly rather than
+inferred from the memory figure:
+
+```
+$ docker exec agentic-sdlc-mlops-mlflow sh -c 'echo $MLFLOW_SERVER_ENABLE_JOB_EXECUTION'
+false
+
+# every real process in the container:
+/usr/local/bin/mlflow server --backend-store-uri sqlite:///... --workers 1 --allowed-hosts ...
+/usr/local/bin/python3.10 -m uvicorn ... mlflow.server.fastapi_app:app
+
+huey_procs=0
+```
+
+Two processes, no huey workers. The mechanism holds on 3.15.2.
+
+A note on how that count was taken, because the first attempt was wrong: grepping the process
+list for `huey` from inside a `docker exec sh -c` matches the probing shell's *own* command line,
+which contains the word. It reported 1 huey process where there were none. The count above
+excludes the probe. A measurement that can match itself is not a measurement.

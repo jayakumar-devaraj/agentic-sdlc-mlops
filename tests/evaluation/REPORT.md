@@ -64,3 +64,21 @@ No test in this repository needs a live dependency — every one runs against an
 DuckDB or `tmp_path` — so there is no `integration/` tier. The live-broker checks above are
 manual by design: `compose-smoke-test` builds the image and proves `mlflow` becomes healthy,
 but CI runs no broker, so the full ingest → drift → publish path is verified by hand.
+
+## Re-verified against mlflow 3.15.2 (2026-09-01)
+
+The three rows above that carry 3.14.0 numbers were re-run against the bumped stack, because a
+server version bump invalidates every one of them until proved otherwise. Full detail is in the
+re-measurement sections of ADRs 0003, 0004 and 0005; in summary:
+
+| Check | Result on 3.15.2 |
+|---|---|
+| `mlflow` reaches `healthy` on the new image under the same `mem_limit` | PASS |
+| Steady-state memory | PASS — 315 MiB against 1 GiB, versus 312 MiB on 3.14.0 |
+| Job subsystem still disabled by `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false` | PASS — two processes, zero huey workers |
+| `mlops-consumer` reaches `mlflow` as `mlflow:5000` — log a run, read it back | PASS — `{'probe': 42.0}` |
+| Image builds with the `agentic-events` dependency, no credentials | PASS — the build that produced the 3.15.2 client |
+
+`mlops-consumer` memory rose to 297 MiB against its 768m ceiling, from 116 MiB on the 3.14.0
+client. Still roughly 2.5x headroom, so the limit stands; recorded because it is the figure to
+watch if that client grows again.

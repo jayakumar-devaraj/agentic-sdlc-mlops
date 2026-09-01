@@ -31,3 +31,27 @@ Set `mem_limit: 3g`, `start_period: 45s` (matching the real observed startup tim
 - General lesson, not specific to MLflow: a `mem_limit` is a claim about measured behavior, not a
   plausible-sounding number - verify with `docker stats` before committing to a value, the same way
   dependency version pins get verified against the actual registry rather than guessed.
+
+## Re-measured on mlflow 3.15.2 (2026-09-01)
+
+The ceiling in this ADR was measured against 3.14.0, so bumping the server image required
+re-taking the measurement rather than assuming it carried over. It did:
+
+```
+$ docker stats --no-stream agentic-sdlc-mlops-mlflow     # three samples, 20s apart
+315.8MiB / 1GiB   30.84%
+315.3MiB / 1GiB   30.79%
+315.2MiB / 1GiB   30.79%
+```
+
+315 MiB against the 312 MiB recorded for 3.14.0 - unchanged for practical purposes, and the
+`mem_limit: 1g` set in ADR 0004 keeps roughly 3x headroom. No change needed.
+
+`mlops-consumer` moved more: 297 MiB against its 768m ceiling, up from 116 MiB observed on the
+3.14.0 client, which is the larger client import tree. Still ~2.5x headroom, so the limit stands,
+but it is the number to watch if that client grows again.
+
+One measurement caveat worth recording, because it nearly produced a false alarm: a *freshly
+started* container reports substantially more than the same container hours later (82 MiB idle at
+three hours uptime, against 315 MiB shortly after start). Compare like with like - both figures
+above are from a fresh start, as the original 312 MiB was.

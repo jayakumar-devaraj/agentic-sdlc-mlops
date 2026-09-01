@@ -60,3 +60,17 @@ The platform rule this reinforces already exists (verify an integration point fr
 real position, not from the service's own tests). What is new is that it applies to
 *infrastructure services* too, not only to code this platform writes. A third-party container's
 healthcheck answers the question *"is the process alive?"* — not *"can my client use it?"*
+
+## Re-verified on mlflow 3.15.2 (2026-09-01)
+
+`--allowed-hosts` is a server flag, so a version bump could silently change its default and
+either reintroduce the 403 or make the flag unnecessary. Checked from the only position that
+proves anything - a real tracking call from inside `mlops-consumer`, addressed as `mlflow:5000`:
+
+```
+POST ok via http://mlflow:5000
+read back: {'probe': 42.0}
+```
+
+The flag is still required and still works as configured. Both containers report healthy, but per
+this ADR that was never the evidence - the call above is.

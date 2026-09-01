@@ -10,9 +10,9 @@ model.
 - **Ingestion**: kafka-python-ng 2.2.3, pattern subscription (`*.request-telemetry.v{n}`)
 - **Storage**: DuckDB 1.5.5, single-writer
 - **Drift detection**: Evidently 0.7.21 (`Report`/`DataDriftPreset`), pandas 2.3.3
-- **Experiment tracking**: MLflow 3.14.0
+- **Experiment tracking**: MLflow 3.15.2
 - **Events**: `agentic-events` (shared envelope contract), pinned to `v0.1.0`
-- **Testing**: pytest 9.0.3, pytest-cov 7.1.0, pip-audit 2.10.1
+- **Testing**: pytest 9.1.1, pytest-cov 7.1.0, pip-audit 2.10.1
 - **Infra**: Docker Compose, GitHub Actions CI
 
 ## Architecture
@@ -160,6 +160,7 @@ answer.
 `compose-smoke-test` runs no broker, so the full ingest → drift → publish path is not
 exercised in CI.
 
-`security.yml` ignores three mlflow 3.14.0 advisories by explicit ID. That is accepted risk
-with a written exit condition, not noise — the reasoning and the conditions for removing them
-are in the workflow next to the ignores.
+`security.yml` ignores two advisories by explicit ID, both genuinely unfixable today rather than
+deferred: `PYSEC-2026-3552` needs `cryptography` 50, which `mlflow` 3.15.2 caps below, and
+`CVE-2026-71211` has no published fix anywhere. The reasoning sits in the workflow next to the
+ignores. That list was six before the mlflow 3.14.0 to 3.15.2 bump cleared four of them at once.
