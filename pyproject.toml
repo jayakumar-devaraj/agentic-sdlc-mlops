@@ -1,0 +1,24 @@
+# Tool configuration only. There is deliberately no [project] table and no
+# [build-system]: nothing installs this repository. The Dockerfile does
+# `COPY requirements.txt` -> `pip install -r` -> `COPY . .` and runs
+# `python -m agentic_mlops.main` with WORKDIR /app, so the package resolves off the
+# working directory. Adding packaging metadata would mean either maintaining a second
+# dependency list beside requirements.txt or making the image install itself - ceremony
+# an application does not need. requirements.txt stays the install mechanism.
+#
+# ruff and mypy are deliberately absent rather than forgotten: neither is installed by
+# requirements.txt nor run by CI, and configuration for a tool nothing executes is a
+# claim the repository cannot back. Add the config in the same change that adds the gate.
+
+[tool.pytest.ini_options]
+# The package sits at the repository root, so the root must be importable. This is the
+# whole of what pytest.ini used to hold.
+pythonpath = ["."]
+markers = [
+    "unit: no I/O beyond an in-memory DuckDB or tmp_path",
+    "contract: would a change here break a consumer of mlops.drift-detected.v1?",
+    "evaluation: the seam, driven from the real calling position",
+]
+
+[tool.coverage.run]
+source = ["agentic_mlops"]

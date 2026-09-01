@@ -9,10 +9,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-# agentic-events resolves over anonymous HTTPS. This build previously mounted a PAT
-# as a BuildKit secret because agentic-sdlc-eventbus was private; it is public now,
-# so the credential - and the layer-scoped unset that kept it out of the image - is
-# no longer needed. No build argument here is sensitive.
+# agentic-events resolves over anonymous HTTPS from the public agentic-sdlc-eventbus
+# repository, so this build needs no credential and no BuildKit secret mount.
+#
+# That premise has moved once already: the repository was private on 2026-09-01 and this
+# step failed with `could not read Username`. Verified public again the same day - a
+# credential-free `git ls-remote` returns tag v0.1.0 at 1b272ee8. So if this step ever
+# starts failing on the clone, check that repository's visibility before anything here.
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
