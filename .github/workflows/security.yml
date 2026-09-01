@@ -40,20 +40,32 @@ jobs:
         # The environment, not requirements.txt: cryptography reached this repository
         # through mlflow, and a scan of the direct pins alone would not have seen it.
         #
-        # THE THREE IGNORES BELOW ARE ACCEPTED RISK, NOT NOISE. All three are mlflow
-        # 3.14.0. Two are fixed in 3.15.0; CVE-2026-71211 has no fix version published.
-        # They are not suppressed because they are unimportant - they are suppressed
-        # because docker-compose.yml pins the mlflow *server image* to v3.14.0 and ADRs
-        # 0003, 0004 and 0005 record memory, job-subsystem and allowed-hosts behaviour
-        # measured against exactly that version. Bumping the client without the server,
-        # or either without re-measuring, would trade a known risk for an unknown one.
+        # THE SIX IGNORES BELOW ARE ACCEPTED RISK, NOT NOISE - AND THEY ARE ONE PROBLEM,
+        # NOT TWO. Every one of them is held open by mlflow being pinned to 3.14.0:
         #
-        # Delete these three lines as part of the change that bumps mlflow and re-runs
-        # those measurements. Anything NOT on this list fails the build, which is the
-        # point: the list is the exception, not the policy.
+        #   mlflow 3.14.0        PYSEC-2026-3687, GHSA-gqvg-gmmx-x4hm  fixed in 3.15.0
+        #                        CVE-2026-71211                        no fix published
+        #   cryptography 48.0.1  PYSEC-2026-3552                       fixed in 50.0.0
+        #                        PYSEC-2026-3553, PYSEC-2026-3554      fixed in 49.0.0
+        #
+        # cryptography cannot move because mlflow 3.14.0 requires `cryptography<49`, and
+        # every fix is at 49 or above. Pinning it higher does not work: pip refuses the
+        # resolution outright (ResolutionImpossible). An in-place `uv pip install` of a
+        # newer version appears to succeed and silently breaks that constraint - measure
+        # a pin by re-resolving the whole file, never by upgrading one package into an
+        # existing environment.
+        #
+        # So there is exactly one exit condition for all six: bump mlflow, both here and
+        # the server image in docker-compose.yml, and re-run the measurements ADRs 0003,
+        # 0004 and 0005 record against 3.14.0. Delete all six lines in that change.
+        # Anything NOT on this list fails the build, which is the point: the list is the
+        # exception, not the policy.
         run: |
           pip install pip-audit==2.10.1
           pip-audit --progress-spinner off \
             --ignore-vuln PYSEC-2026-3687 \
             --ignore-vuln CVE-2026-71211 \
-            --ignore-vuln GHSA-gqvg-gmmx-x4hm
+            --ignore-vuln GHSA-gqvg-gmmx-x4hm \
+            --ignore-vuln PYSEC-2026-3552 \
+            --ignore-vuln PYSEC-2026-3553 \
+            --ignore-vuln PYSEC-2026-3554

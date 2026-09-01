@@ -68,6 +68,8 @@ installed wheel; there is no wheel here, so it would protect against nothing and
 - The structure test will fail if an ADR number is skipped or duplicated. Renumbering an
   existing ADR breaks inbound links from other repositories, so the fix for a gap is always
   to add the missing number, never to renumber.
-- This ADR does not change what any code does. The one behavioural change shipped alongside
-  it is a dependency bump — `pytest` and `cryptography` — made to clear four `pip-audit`
-  findings, not to alter behaviour.
+- This ADR does not change what any code does. The one dependency change shipped alongside
+  it is `pytest` 8.3.4 to 9.0.3, clearing PYSEC-2026-1845. It is the only one of seven
+  `pip-audit` findings that could be fixed here: the other six - three in `mlflow` and
+  three in `cryptography` - are all held open by `mlflow` being pinned to 3.14.0, which
+  requires `cryptography<49` while every fix is at 49 or above.
