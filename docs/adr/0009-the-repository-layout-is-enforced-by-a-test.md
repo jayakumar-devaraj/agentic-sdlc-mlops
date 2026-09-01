@@ -73,3 +73,6 @@ installed wheel; there is no wheel here, so it would protect against nothing and
   `pip-audit` findings that could be fixed here: the other six - three in `mlflow` and
   three in `cryptography` - are all held open by `mlflow` being pinned to 3.14.0, which
   requires `cryptography<49` while every fix is at 49 or above.
+- Superseded in part on 2026-09-01: the mlflow 3.14.0 to 3.15.2 bump cleared four of those
+  six. Two remain and are genuinely unfixable rather than deferred - see `security.yml` and
+  the re-measurement sections of ADRs 0003, 0004 and 0005.

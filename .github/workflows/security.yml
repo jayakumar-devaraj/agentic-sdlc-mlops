@@ -37,35 +37,27 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Audit the resolved dependency tree
-        # The environment, not requirements.txt: cryptography reached this repository
-        # through mlflow, and a scan of the direct pins alone would not have seen it.
+        # The environment, not requirements.txt: cryptography reaches this repository only
+        # through mlflow, and a scan of the direct pins alone would not see it.
         #
-        # THE SIX IGNORES BELOW ARE ACCEPTED RISK, NOT NOISE - AND THEY ARE ONE PROBLEM,
-        # NOT TWO. Every one of them is held open by mlflow being pinned to 3.14.0:
+        # TWO IGNORES, BOTH GENUINELY UNFIXABLE TODAY - not deferred work:
         #
-        #   mlflow 3.14.0        PYSEC-2026-3687, GHSA-gqvg-gmmx-x4hm  fixed in 3.15.0
-        #                        CVE-2026-71211                        no fix published
-        #   cryptography 48.0.1  PYSEC-2026-3552                       fixed in 50.0.0
-        #                        PYSEC-2026-3553, PYSEC-2026-3554      fixed in 49.0.0
+        #   cryptography 49.0.0  PYSEC-2026-3552   fixed in 50.0.0, but mlflow 3.15.2
+        #                                          requires `cryptography<50`. One version
+        #                                          short. Recheck when mlflow next moves.
+        #   mlflow 3.15.2        CVE-2026-71211    no fixed version published anywhere.
         #
-        # cryptography cannot move because mlflow 3.14.0 requires `cryptography<49`, and
-        # every fix is at 49 or above. Pinning it higher does not work: pip refuses the
-        # resolution outright (ResolutionImpossible). An in-place `uv pip install` of a
-        # newer version appears to succeed and silently breaks that constraint - measure
-        # a pin by re-resolving the whole file, never by upgrading one package into an
-        # existing environment.
+        # This list was six. Bumping mlflow 3.14.0 -> 3.15.2 cleared four of them at once:
+        # its own PYSEC-2026-3687 and GHSA-gqvg-gmmx-x4hm, plus PYSEC-2026-3553 and -3554,
+        # which were only open because 3.14.0 capped cryptography below 49.
         #
-        # So there is exactly one exit condition for all six: bump mlflow, both here and
-        # the server image in docker-compose.yml, and re-run the measurements ADRs 0003,
-        # 0004 and 0005 record against 3.14.0. Delete all six lines in that change.
-        # Anything NOT on this list fails the build, which is the point: the list is the
-        # exception, not the policy.
+        # Verify any pin by re-resolving the whole requirements.txt from a clean venv. An
+        # in-place `uv pip install` of a newer version appears to succeed while silently
+        # breaking a constraint pip will refuse in CI.
+        #
+        # Anything NOT on this list fails the build. The list is the exception, not the policy.
         run: |
           pip install pip-audit==2.10.1
           pip-audit --progress-spinner off \
-            --ignore-vuln PYSEC-2026-3687 \
-            --ignore-vuln CVE-2026-71211 \
-            --ignore-vuln GHSA-gqvg-gmmx-x4hm \
             --ignore-vuln PYSEC-2026-3552 \
-            --ignore-vuln PYSEC-2026-3553 \
-            --ignore-vuln PYSEC-2026-3554
+            --ignore-vuln CVE-2026-71211
