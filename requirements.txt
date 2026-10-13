@@ -1,7 +1,7 @@
 evidently==0.7.21
 pandas==2.3.3
 duckdb==1.5.5
-mlflow==3.15.2
+mlflow==3.17.0
 kafka-python-ng==2.2.3
 agentic-events @ git+https://github.com/jayakumar-devaraj/agentic-sdlc-eventbus.git@v0.1.0
 # Held at or above 9.0.3: pytest through 9.0.2 carries PYSEC-2026-1845, a local
