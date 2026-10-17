@@ -47,6 +47,10 @@ services:
     image: agentic-sdlc-mlops-consumer:latest
     build:
       context: .
+      # Optional read-only PAT for a private agentic-sdlc-eventbus; an empty file builds
+      # anonymously. See the Dockerfile.
+      secrets:
+        - github_pat
     container_name: agentic-sdlc-mlops-consumer
     depends_on:
       mlflow:
@@ -79,6 +83,10 @@ services:
       start_period: 60s
     mem_limit: 768m
     restart: unless-stopped
+
+secrets:
+  github_pat:
+    file: ./secrets/github_pat.txt
 
 volumes:
   mlflow-data:

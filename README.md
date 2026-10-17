@@ -80,7 +80,11 @@ unit tests alone — [ADRs 0001 through 0008](docs/adr/) record each one.
 
 ## Quickstart
 
+The image build needs `secrets/github_pat.txt`. Leave it empty while `agentic-sdlc-eventbus` is
+public; while it is private, put a read-only PAT for that repository in it.
+
 ```bash
+mkdir -p secrets && touch secrets/github_pat.txt
 docker compose up -d --build
 docker compose ps   # wait for mlflow healthy
 ```

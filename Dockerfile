@@ -9,14 +9,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-# agentic-events resolves over anonymous HTTPS from the public agentic-sdlc-eventbus
-# repository, so this build needs no credential and no BuildKit secret mount.
-#
-# That premise has moved once already: the repository was private on 2026-09-01 and this
-# step failed with `could not read Username`. Verified public again the same day - a
-# credential-free `git ls-remote` returns tag v0.1.0 at 1b272ee8. So if this step ever
-# starts failing on the clone, check that repository's visibility before anything here.
-RUN pip install --no-cache-dir -r requirements.txt
+# agentic-events comes from agentic-sdlc-eventbus, whose visibility changes. The
+# github_pat BuildKit secret is optional: non-empty -> git uses it, so a private eventbus
+# resolves; empty -> anonymous HTTPS, so a public one resolves. It exists only for this
+# RUN, and the git config it creates is removed in the same layer, so it never lands in
+# the image. Same pattern as agentic-sdlc-control-plane (its ADR-0015).
+RUN --mount=type=secret,id=github_pat     sh -c '         if [ -s /run/secrets/github_pat ]; then             git config --global "url.https://x-access-token:$(cat /run/secrets/github_pat)@github.com/.insteadOf" "https://github.com/";         fi &&         pip install --no-cache-dir -r requirements.txt;         status=$?;         rm -f /root/.gitconfig;         exit $status     '
 
 COPY . .
 
