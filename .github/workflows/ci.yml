@@ -92,6 +92,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Write the eventbus build secret
+        # Empty when EVENTBUS_READ_PAT is unset, which the Dockerfile treats as anonymous.
+        # secrets/*.txt is gitignored, so nothing written here can be committed.
+        env:
+          EVENTBUS_READ_PAT: ${{ secrets.EVENTBUS_READ_PAT }}
+        run: |
+          mkdir -p secrets
+          printf '%s' "$EVENTBUS_READ_PAT" > secrets/github_pat.txt
+
       - name: Build the consumer image and start mlflow
         run: docker compose up -d --build mlflow
 
