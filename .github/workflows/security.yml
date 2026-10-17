@@ -54,12 +54,17 @@ jobs:
         # The environment, not requirements.txt: cryptography reaches this repository only
         # through mlflow, and a scan of the direct pins alone would not see it.
         #
-        # TWO IGNORES, BOTH GENUINELY UNFIXABLE TODAY - not deferred work:
+        # THREE IGNORES, ALL GENUINELY UNFIXABLE TODAY - not deferred work:
         #
         #   cryptography 49.0.0  PYSEC-2026-3552   fixed in 50.0.0, but mlflow 3.15.2
         #                                          requires `cryptography<50`. One version
         #                                          short. Recheck when mlflow next moves.
         #   mlflow 3.15.2        CVE-2026-71211    no fixed version published anywhere.
+        #   nltk 3.10.3          PYSEC-2026-3740   no fixed version published anywhere (3.10.3 is
+        #                                          the latest). Path traversal in model-artifact
+        #                                          APIs (TransitionParser, PerceptronTagger, ...).
+        #                                          Arrives only through evidently; nothing here
+        #                                          calls those APIs. Added 2026-10-17.
         #
         # This list was six. Bumping mlflow 3.14.0 -> 3.15.2 cleared four of them at once:
         # its own PYSEC-2026-3687 and GHSA-gqvg-gmmx-x4hm, plus PYSEC-2026-3553 and -3554,
@@ -74,4 +79,5 @@ jobs:
           pip install pip-audit==2.10.1
           pip-audit --progress-spinner off \
             --ignore-vuln PYSEC-2026-3552 \
-            --ignore-vuln CVE-2026-71211
+            --ignore-vuln CVE-2026-71211 \
+            --ignore-vuln PYSEC-2026-3740
