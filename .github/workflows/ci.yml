@@ -1,13 +1,13 @@
 name: ci
 
-# No repository secrets required. The agentic-events dependency lives in the public
-# agentic-sdlc-eventbus repository and resolves over anonymous HTTPS, so a fork gets a
-# green build with nothing to configure.
+# One OPTIONAL repository secret: EVENTBUS_READ_PAT. The agentic-events dependency lives in
+# agentic-sdlc-eventbus, whose visibility changes:
 #
-# Verified rather than assumed: that repository was private on 2026-09-01 and both jobs
-# below failed at `pip install` with `could not read Username`. It is public again and a
-# credential-free clone succeeds. If these jobs fail at that step, check its visibility
-# first - the dependency is the only thing here that can change without a commit.
+#   eventbus public  -> anonymous HTTPS; a fork gets a green build with nothing set
+#   eventbus private -> EVENTBUS_READ_PAT (read-only Contents on that one repository)
+#
+# It was private on 2026-09-01, public by the next check, and private again on 2026-10-17, each
+# time failing `pip install` with `could not read Username` while nothing here changed.
 
 # WHY THERE IS NO `push: branches: [main]` TRIGGER.
 #
@@ -43,6 +43,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Not needed: nothing here pushes. And from v6 the persisted GITHUB_TOKEN sits in an
+          # included config file that outranks the credential below, so eventbus never clones.
+          persist-credentials: false
+
+      - name: Read access to agentic-events
+        # agentic-sdlc-eventbus is private, so pip's clone of agentic-events needs a token.
+        # Unset (a fork, or eventbus public again) leaves anonymous HTTPS in place.
+        env:
+          EVENTBUS_READ_PAT: ${{ secrets.EVENTBUS_READ_PAT }}
+        run: |
+          if [ -n "$EVENTBUS_READ_PAT" ]; then
+            git config --global url."https://${EVENTBUS_READ_PAT}@github.com/".insteadOf "https://github.com/"
+          fi
 
       - uses: actions/setup-python@v7
         with:

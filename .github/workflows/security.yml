@@ -26,6 +26,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Not needed: nothing here pushes. And from v6 the persisted GITHUB_TOKEN sits in an
+          # included config file that outranks the credential below, so eventbus never clones.
+          persist-credentials: false
+
+      - name: Read access to agentic-events
+        # agentic-sdlc-eventbus is private, so pip's clone of agentic-events needs a token.
+        # Unset (a fork, or eventbus public again) leaves anonymous HTTPS in place.
+        env:
+          EVENTBUS_READ_PAT: ${{ secrets.EVENTBUS_READ_PAT }}
+        run: |
+          if [ -n "$EVENTBUS_READ_PAT" ]; then
+            git config --global url."https://${EVENTBUS_READ_PAT}@github.com/".insteadOf "https://github.com/"
+          fi
 
       - uses: actions/setup-python@v7
         with:
