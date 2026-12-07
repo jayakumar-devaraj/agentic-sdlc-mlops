@@ -82,3 +82,19 @@ re-measurement sections of ADRs 0003, 0004 and 0005; in summary:
 `mlops-consumer` memory rose to 297 MiB against its 768m ceiling, from 116 MiB on the 3.14.0
 client. Still roughly 2.5x headroom, so the limit stands; recorded because it is the figure to
 watch if that client grows again.
+
+## Re-verified against mlflow 3.18.0 (2026-12-07)
+
+The same server checks, re-run on the `v3.18.0` image with fresh volumes. Full detail is in the
+3.18.0 sections of ADRs 0003, 0004 and 0005.
+
+| Check | Result on 3.18.0 |
+|---|---|
+| `mlflow` reaches `healthy` on the new image under the same `mem_limit` | PASS |
+| Steady-state memory | PASS: 359–414 MiB against 1 GiB, versus 315 MiB on 3.15.2 |
+| Job subsystem still disabled by `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false` | PASS: two processes, zero huey workers |
+| A sibling container reaches `mlflow` as `mlflow:5000`, logs a run and reads it back | PASS: `{'probe': 42.0}`; a disallowed Host gets 403 |
+| Image builds with the `agentic-events` dependency | NOT RE-RUN locally (no token for the private dependency); CI's `compose-smoke-test` builds it |
+
+`mlops-consumer` memory was not re-measured, for the same reason. 297 MiB on the 3.15.2 client is
+the last figure.

@@ -54,30 +54,26 @@ jobs:
         # The environment, not requirements.txt: cryptography reaches this repository only
         # through mlflow, and a scan of the direct pins alone would not see it.
         #
-        # THREE IGNORES, ALL GENUINELY UNFIXABLE TODAY - not deferred work:
+        # NO IGNORES. Bumping mlflow 3.15.2 -> 3.18.0 cleared the last three:
         #
-        #   cryptography 49.0.0  PYSEC-2026-3552   fixed in 50.0.0, but mlflow 3.15.2
-        #                                          requires `cryptography<50`. One version
-        #                                          short. Recheck when mlflow next moves.
-        #   mlflow 3.15.2        CVE-2026-71211    no fixed version published anywhere.
-        #   nltk 3.10.3          PYSEC-2026-3740   no fixed version published anywhere (3.10.3 is
-        #                                          the latest). Path traversal in model-artifact
-        #                                          APIs (TransitionParser, PerceptronTagger, ...).
-        #                                          Arrives only through evidently; nothing here
-        #                                          calls those APIs. Added 2026-10-17.
+        #   cryptography  PYSEC-2026-3552   mlflow 3.18.0 lifts the `cryptography<50` cap that
+        #                                   held it at 49.0.0; the resolve now lands on 50.0.2.
+        #   mlflow        CVE-2026-71211    no longer reported against 3.18.0.
+        #   nltk          PYSEC-2026-3740   fixed in 3.10.4, which the resolve now picks up.
         #
-        # This list was six. Bumping mlflow 3.14.0 -> 3.15.2 cleared four of them at once:
-        # its own PYSEC-2026-3687 and GHSA-gqvg-gmmx-x4hm, plus PYSEC-2026-3553 and -3554,
-        # which were only open because 3.14.0 capped cryptography below 49.
+        # The same bump fixed CVE-2026-53995, CVE-2026-115886 and CVE-2026-116691 in mlflow
+        # 3.15.2, which failed the weekly run from 2026-10-26.
+        #
+        # Before that, bumping mlflow 3.14.0 -> 3.15.2 cleared four ignores at once: its own
+        # PYSEC-2026-3687 and GHSA-gqvg-gmmx-x4hm, plus PYSEC-2026-3553 and -3554, which were
+        # only open because 3.14.0 capped cryptography below 49.
         #
         # Verify any pin by re-resolving the whole requirements.txt from a clean venv. An
         # in-place `uv pip install` of a newer version appears to succeed while silently
         # breaking a constraint pip will refuse in CI.
         #
-        # Anything NOT on this list fails the build. The list is the exception, not the policy.
+        # Any finding fails the build. An ignore is an exception, not the policy: add one only
+        # with its reason written here, next to the --ignore-vuln flag.
         run: |
           pip install pip-audit==2.10.1
-          pip-audit --progress-spinner off \
-            --ignore-vuln PYSEC-2026-3552 \
-            --ignore-vuln CVE-2026-71211 \
-            --ignore-vuln PYSEC-2026-3740
+          pip-audit --progress-spinner off

@@ -55,3 +55,23 @@ One measurement caveat worth recording, because it nearly produced a false alarm
 started* container reports substantially more than the same container hours later (82 MiB idle at
 three hours uptime, against 315 MiB shortly after start). Compare like with like - both figures
 above are from a fresh start, as the original 312 MiB was.
+
+## Re-measured on mlflow 3.18.0 (2026-12-07)
+
+Taken the same way as the 3.15.2 figure: a fresh start (restarted, then sampled once healthy),
+three samples 20s apart.
+
+```
+$ docker stats --no-stream agentic-sdlc-mlops-mlflow     # three samples, 20s apart
+412MiB / 1GiB     40.23%
+413.5MiB / 1GiB   40.38%
+359.3MiB / 1GiB   35.09%
+```
+
+Up from 315 MiB on 3.15.2, roughly 30% more at peak. `mem_limit: 1g` still leaves about 2.5x
+headroom, so the limit stands. If the server grows by the same amount again, measure again before
+the next bump.
+
+`mlops-consumer` was not re-measured on the 3.18.0 client. Building its image locally needs a
+token for the private `agentic-events` dependency, and none was available for this check. Its
+297 MiB from 3.15.2 is the last measured figure.

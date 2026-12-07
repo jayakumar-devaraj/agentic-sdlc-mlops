@@ -84,3 +84,21 @@ A note on how that count was taken, because the first attempt was wrong: greppin
 list for `huey` from inside a `docker exec sh -c` matches the probing shell's *own* command line,
 which contains the word. It reported 1 huey process where there were none. The count above
 excludes the probe. A measurement that can match itself is not a measurement.
+
+## Re-verified on mlflow 3.18.0 (2026-12-07)
+
+The same check, with the probe excluded from the count:
+
+```
+$ docker exec agentic-sdlc-mlops-mlflow sh -c 'echo $MLFLOW_SERVER_ENABLE_JOB_EXECUTION'
+false
+
+# every real process in the container:
+/usr/local/bin/python3.11 /usr/local/bin/mlflow server --backend-store-uri sqlite:///... --workers 1 ...
+/usr/local/bin/python3.11 -m uvicorn ... --host 0.0.0.0 --port 5000 --workers 1
+
+huey_procs=0
+```
+
+Two processes, no huey workers. The mechanism holds on 3.18.0. The image's interpreter moved from
+Python 3.10 to 3.11, which made no difference here.

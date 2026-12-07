@@ -74,3 +74,22 @@ read back: {'probe': 42.0}
 
 The flag is still required and still works as configured. Both containers report healthy, but per
 this ADR that was never the evidence - the call above is.
+
+## Re-verified on mlflow 3.18.0 (2026-12-07)
+
+A real tracking call from another container on the compose network, addressed as `mlflow:5000`.
+This time the call came from a `python:3.12-slim` container running the same 3.18.0 tracking
+client (`mlflow-skinny`), not from `mlops-consumer`: that image could not be built locally without
+a token for the private `agentic-events` dependency. The server sees the same thing either way, a
+request from a sibling container with `Host: mlflow:5000`.
+
+A negative control was added, so the result also shows that the flag still matters:
+
+```
+POST ok via http://mlflow:5000, client 3.18.0
+read back: {'probe': 42.0}
+negative control: Host not-allowed:5000 -> 403
+```
+
+The server still rejects hosts outside `--allowed-hosts`, and the configured list still admits
+`mlflow:5000`.
